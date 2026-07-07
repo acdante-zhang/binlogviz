@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BinlogViz - MySQL Binlog 可视化解析工具</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div id="app">
+    <!-- Top Navigation -->
+    <el-container class="app-container">
+        <el-header class="app-header">
+            <div class="header-left">
+                <i class="fas fa-database header-icon"></i>
+                <span class="app-title">BinlogViz</span>
+                <el-tag size="small" type="success" effect="dark" class="version-tag">v1.0.0</el-tag>
+            </div>
+            <div class="header-right">
+                <el-button-group>
+                    <el-button :type="currentPage === 'dashboard' ? 'primary' : 'default'" size="small" @click="currentPage = 'dashboard'">
+                        <i class="fas fa-tachometer-alt"></i> 仪表盘
+                    </el-button>
+                    <el-button :type="currentPage === 'connection' ? 'primary' : 'default'" size="small" @click="currentPage = 'connection'">
+                        <i class="fas fa-plug"></i> 连接
+                    </el-button>
+                    <el-button :type="currentPage === 'parse' ? 'primary' : 'default'" size="small" @click="currentPage = 'parse'">
+                        <i class="fas fa-play"></i> 解析
+                    </el-button>
+                    <el-button :type="currentPage === 'results' ? 'primary' : 'default'" size="small" @click="currentPage = 'results'" :disabled="!currentTaskId">
+                        <i class="fas fa-list"></i> 结果
+                    </el-button>
+                    <el-button :type="currentPage === 'stats' ? 'primary' : 'default'" size="small" @click="currentPage = 'stats'" :disabled="!currentTaskId">
+                        <i class="fas fa-chart-bar"></i> 统计
+                    </el-button>
+                    <el-button :type="currentPage === 'mysql8' ? 'primary' : 'default'" size="small" @click="currentPage = 'mysql8'">
+                        <i class="fas fa-star"></i> MySQL 8.0
+                    </el-button>
+                </el-button-group>
+            </div>
+        </el-header>
+
+        <el-main class="app-main">
+            <!-- Dashboard Page -->
+            <div v-show="currentPage === 'dashboard'" class="page-container">
+                <el-row :gutter="20">
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-blue"><i class="fas fa-file-alt"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ totalEvents }}</div>
+                                <div class="stat-label">总事件数</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-green"><i class="fas fa-code"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ totalSql }}</div>
+                                <div class="stat-label">生成SQL数</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-orange"><i class="fas fa-exchange-alt"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ totalTransactions }}</div>
+                                <div class="stat-label">事务数</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-red"><i class="fas fa-exclamation-triangle"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ bigTrxCount }}</div>
+                                <div class="stat-label">大事务数</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                </el-row>
+
+                <el-row :gutter="20" style="margin-top: 20px;">
+                    <el-col :span="12">
+                        <el-card shadow="hover">
+                            <template #header>
+                                <span><i class="fas fa-bolt"></i> 快速开始</span>
+                            </template>
+                            <el-steps :active="quickStep" simple>
+                                <el-step title="配置连接" @click="currentPage = 'connection'"></el-step>
+                                <el-step title="设置解析" @click="currentPage = 'parse'"></el-step>
+                                <el-step title="查看结果" @click="currentPage = 'results'"></el-step>
+                                <el-step title="统计分析" @click="currentPage = 'stats'"></el-step>
+                            </el-steps>
+                            <div style="margin-top: 20px; text-align: center;">
+                                <el-button type="primary" size="large" @click="currentPage = 'connection'">
+                                    <i class="fas fa-play"></i> 开始使用
+                                </el-button>
+                                <el-button type="warning" size="large" @click="createDemo">
+                                    <i class="fas fa-flask"></i> 演示模式
+                                </el-button>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-card shadow="hover">
+                            <template #header>
+                                <span><i class="fas fa-info-circle"></i> 工具特性</span>
+                            </template>
+                            <el-descriptions :column="1" border size="small">
+                                <el-descriptions-item label="解析模式">文件模式 / 在线复制模式</el-descriptions-item>
+                                <el-descriptions-item label="工作类型">原始SQL / 回滚SQL / DML统计</el-descriptions-item>
+                                <el-descriptions-item label="MySQL版本">5.7 / 8.0 全支持</el-descriptions-item>
+                                <el-descriptions-item label="数据类型">JSON / BLOB / TEXT / Emoji</el-descriptions-item>
+                                <el-descriptions-item label="事务分析">大事务 / 长事务检测</el-descriptions-item>
+                                <el-descriptions-item label="MySQL 8.0">JSON部分更新 / 隐形列 / 降序索引</el-descriptions-item>
+                            </el-descriptions>
+                        </el-card>
+                    </el-col>
+                </el-row>
+
+                <el-row :gutter="20" style="margin-top: 20px;" v-if="tasks.length > 0">
+                    <el-col :span="24">
+                        <el-card shadow="hover">
+                            <template #header>
+                                <span><i class="fas fa-tasks"></i> 解析任务</span>
+                            </template>
+                            <el-table :data="tasks" stripe style="width: 100%">
+                                <el-table-column prop="task_id" label="任务ID" width="100"></el-table-column>
+                                <el-table-column prop="status" label="状态" width="120">
+                                    <template #default="scope">
+                                        <el-tag :type="statusTagType(scope.row.status)">{{ statusText(scope.row.status) }}</el-tag>
+                                    </template>
+                                </el-table-column>
+                                <el-table-column prop="progress" label="进度" width="180">
+                                    <template #default="scope">
+                                        <el-progress :percentage="Math.round(scope.row.progress)" :status="scope.row.status === 'failed' ? 'exception' : (scope.row.status === 'completed' ? 'success' : '')"></el-progress>
+                                    </template>
+                                </el-table-column>
+                                <el-table-column prop="events_processed" label="已处理事件" width="120"></el-table-column>
+                                <el-table-column prop="sql_generated" label="已生成SQL" width="120"></el-table-column>
+                                <el-table-column prop="started_at" label="开始时间"></el-table-column>
+                                <el-table-column prop="completed_at" label="完成时间"></el-table-column>
+                                <el-table-column label="操作" width="250">
+                                    <template #default="scope">
+                                        <el-button size="small" @click="viewTaskResults(scope.row.task_id)">查看结果</el-button>
+                                        <el-button size="small" type="success" @click="viewTaskStats(scope.row.task_id)">统计</el-button>
+                                        <el-button size="small" type="danger" @click="deleteTask(scope.row.task_id)">删除</el-button>
+                                    </template>
+                                </el-table-column>
+                            </el-table>
+                        </el-card>
+                    </el-col>
+                </el-row>
+            </div>
+
+            <!-- Connection Page -->
+            <div v-show="currentPage === 'connection'" class="page-container">
+                <el-card shadow="hover">
+                    <template #header>
+                        <span><i class="fas fa-plug"></i> MySQL 连接配置</span>
+                    </template>
+                    <el-form :model="connForm" label-width="140px" label-position="right">
+                        <el-row :gutter="20">
+                            <el-col :span="8">
+                                <el-form-item label="主机地址">
+                                    <el-input v-model="connForm.host" placeholder="127.0.0.1">
+                                        <template #prefix><i class="fas fa-server"></i></template>
+                                    </el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="端口">
+                                    <el-input-number v-model="connForm.port" :min="1" :max="65535" style="width: 100%"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="字符集">
+                                    <el-select v-model="connForm.charset" style="width: 100%">
+                                        <el-option label="utf8mb4" value="utf8mb4"></el-option>
+                                        <el-option label="utf8" value="utf8"></el-option>
+                                        <el-option label="latin1" value="latin1"></el-option>
+                                        <el-option label="gbk" value="gbk"></el-option>
+                                    </el-select>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+                        <el-row :gutter="20">
+                            <el-col :span="8">
+                                <el-form-item label="用户名">
+                                    <el-input v-model="connForm.user" placeholder="root">
+                                        <template #prefix><i class="fas fa-user"></i></template>
+                                    </el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="密码">
+                                    <el-input v-model="connForm.password" type="password" show-password placeholder="密码">
+                                        <template #prefix><i class="fas fa-lock"></i></template>
+                                    </el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label=" ">
+                                    <el-button type="primary" @click="testConnection" :loading="connLoading">
+                                        <i class="fas fa-vial"></i> 测试连接
+                                    </el-button>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+                    </el-form>
+                </el-card>
+
+                <el-card shadow="hover" style="margin-top: 20px;" v-if="connResult">
+                    <template #header>
+                        <span><i class="fas fa-check-circle"></i> 连接结果</span>
+                    </template>
+                    <el-alert
+                        :title="connResult.message"
+                        :type="connResult.success ? 'success' : 'error'"
+                        :closable="false"
+                        show-icon
+                        style="margin-bottom: 15px;">
+                    </el-alert>
+                    <el-descriptions v-if="connResult.success" :column="2" border>
+                        <el-descriptions-item label="MySQL版本">{{ connResult.mysql_version }}</el-descriptions-item>
+                        <el-descriptions-item label="是否MySQL 8.0">
+                            <el-tag :type="connResult.is_mysql8 ? 'success' : 'info'">{{ connResult.is_mysql8 ? '是' : '否' }}</el-tag>
+                        </el-descriptions-item>
+                        <el-descriptions-item label="Binlog状态">
+                            <el-tag :type="connResult.binlog_enabled ? 'success' : 'danger'">{{ connResult.binlog_enabled ? '已开启' : '未开启' }}</el-tag>
+                        </el-descriptions-item>
+                        <el-descriptions-item label="Binlog格式">{{ connResult.binlog_format }}</el-descriptions-item>
+                        <el-descriptions-item label="Row Image">{{ connResult.binlog_row_image }}</el-descriptions-item>
+                        <el-descriptions-item label="GTID模式">{{ connResult.gtid_mode }}</el-descriptions-item>
+                    </el-descriptions>
+
+                    <div v-if="connResult.success && connResult.binlog_files.length > 0" style="margin-top: 15px;">
+                        <span style="font-weight: bold; margin-bottom: 10px; display: block;">Binlog 文件列表：</span>
+                        <el-table :data="connResult.binlog_files.map(f => ({name: f}))" stripe max-height="300">
+                            <el-table-column prop="name" label="文件名"></el-table-column>
+                            <el-table-column label="操作" width="120">
+                                <template #default="scope">
+                                    <el-button size="small" @click="selectBinlogFile(scope.row.name)">选择</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                </el-card>
+            </div>
+
+            <!-- Parse Page -->
+            <div v-show="currentPage === 'parse'" class="page-container">
+                <el-card shadow="hover">
+                    <template #header>
+                        <span><i class="fas fa-cog"></i> Binlog 解析配置</span>
+                    </template>
+                    <el-form :model="parseForm" label-width="160px" label-position="right">
+                        <!-- Mode Selection -->
+                        <el-divider content-position="left"><i class="fas fa-magic"></i> 解析模式</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="12">
+                                <el-form-item label="解析模式">
+                                    <el-radio-group v-model="parseForm.mode">
+                                        <el-radio-button label="file">
+                                            <i class="fas fa-file"></i> 文件模式 (离线)
+                                        </el-radio-button>
+                                        <el-radio-button label="repl">
+                                            <i class="fas fa-sync"></i> 复制模式 (在线)
+                                        </el-radio-button>
+                                    </el-radio-group>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12">
+                                <el-form-item label="工作类型">
+                                    <el-radio-group v-model="parseForm.work_type">
+                                        <el-radio-button label="2sql">原始SQL</el-radio-button>
+                                        <el-radio-button label="rollback">回滚SQL</el-radio-button>
+                                        <el-radio-button label="stats">DML统计</el-radio-button>
+                                    </el-radio-group>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- File Upload (for file mode) -->
+                        <div v-if="parseForm.mode === 'file'">
+                            <el-divider content-position="left"><i class="fas fa-upload"></i> Binlog 文件</el-divider>
+                            <el-form-item label="上传文件">
+                                <el-upload
+                                    ref="uploadRef"
+                                    :action="apiBase + '/upload'"
+                                    :on-success="handleUploadSuccess"
+                                    :on-error="handleUploadError"
+                                    :limit="1"
+                                    drag
+                                    accept=".binlog,mysql-bin.*">
+                                    <i class="el-icon-upload"></i>
+                                    <div class="el-upload__text">将 binlog 文件拖到此处，或<em>点击上传</em></div>
+                                    <template #tip>
+                                        <div class="el-upload__tip">支持 MySQL 5.7/8.0 的二进制 binlog 文件 (mysql-bin.000001 等)</div>
+                                    </template>
+                                </el-upload>
+                            </el-form-item>
+                            <el-form-item label="本地文件路径">
+                                <el-input v-model="parseForm.local_binlog_file" placeholder="/path/to/mysql-bin.000001">
+                                    <template #prefix><i class="fas fa-folder-open"></i></template>
+                                </el-input>
+                            </el-form-item>
+                        </div>
+
+                        <!-- Position Range -->
+                        <el-divider content-position="left"><i class="fas fa-map-marker-alt"></i> 位置范围</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="6">
+                                <el-form-item label="起始文件">
+                                    <el-input v-model="parseForm.start_file" placeholder="mysql-bin.000001"></el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="起始位置">
+                                    <el-input-number v-model="parseForm.start_pos" :min="0" style="width: 100%" placeholder="4"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="结束文件">
+                                    <el-input v-model="parseForm.stop_file" placeholder="mysql-bin.000001"></el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="结束位置">
+                                    <el-input-number v-model="parseForm.stop_pos" :min="0" style="width: 100%"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- Time Range -->
+                        <el-divider content-position="left"><i class="fas fa-clock"></i> 时间范围</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="12">
+                                <el-form-item label="开始时间">
+                                    <el-date-picker
+                                        v-model="parseForm.start_datetime"
+                                        type="datetime"
+                                        placeholder="选择开始时间"
+                                        format="YYYY-MM-DD HH:mm:ss"
+                                        value-format="YYYY-MM-DD HH:mm:ss"
+                                        style="width: 100%">
+                                    </el-date-picker>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12">
+                                <el-form-item label="结束时间">
+                                    <el-date-picker
+                                        v-model="parseForm.stop_datetime"
+                                        type="datetime"
+                                        placeholder="选择结束时间"
+                                        format="YYYY-MM-DD HH:mm:ss"
+                                        value-format="YYYY-MM-DD HH:mm:ss"
+                                        style="width: 100%">
+                                    </el-date-picker>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- Filters -->
+                        <el-divider content-position="left"><i class="fas fa-filter"></i> 过滤条件</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="8">
+                                <el-form-item label="数据库过滤">
+                                    <el-input v-model="parseForm.databases" placeholder="db1,db2 (逗号分隔)"></el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="表过滤">
+                                    <el-input v-model="parseForm.tables" placeholder="tb1,tb2 (逗号分隔)"></el-input>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="SQL类型">
+                                    <el-checkbox-group v-model="parseForm.sql_types">
+                                        <el-checkbox label="insert">INSERT</el-checkbox>
+                                        <el-checkbox label="update">UPDATE</el-checkbox>
+                                        <el-checkbox label="delete">DELETE</el-checkbox>
+                                    </el-checkbox-group>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- SQL Generation Options -->
+                        <el-divider content-position="left"><i class="fas fa-code-branch"></i> SQL 生成选项</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="6">
+                                <el-form-item label="添加额外信息">
+                                    <el-switch v-model="parseForm.add_extra_info"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="不带库名前缀">
+                                    <el-switch v-model="parseForm.do_not_add_prefix_db"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="全列信息">
+                                    <el-switch v-model="parseForm.full_columns"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="INSERT去主键">
+                                    <el-switch v-model="parseForm.ignore_primary_key_for_insert"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+                        <el-row :gutter="20">
+                            <el-col :span="6">
+                                <el-form-item label="使用唯一键">
+                                    <el-switch v-model="parseForm.use_unique_key"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="按表分文件">
+                                    <el-switch v-model="parseForm.file_per_table"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="线程数">
+                                    <el-input-number v-model="parseForm.threads" :min="1" :max="64" style="width: 100%"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="6">
+                                <el-form-item label="时区">
+                                    <el-select v-model="parseForm.timezone" style="width: 100%">
+                                        <el-option label="Asia/Shanghai (UTC+8)" value="Asia/Shanghai"></el-option>
+                                        <el-option label="UTC" value="UTC"></el-option>
+                                        <el-option label="America/New_York" value="America/New_York"></el-option>
+                                        <el-option label="Europe/London" value="Europe/London"></el-option>
+                                    </el-select>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- Stats Options -->
+                        <el-divider content-position="left"><i class="fas fa-chart-line"></i> 事务分析选项</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="8">
+                                <el-form-item label="大事务阈值(行)">
+                                    <el-input-number v-model="parseForm.big_trx_row_limit" :min="1" :max="100000" style="width: 100%"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="长事务阈值(秒)">
+                                    <el-input-number v-model="parseForm.long_trx_seconds" :min="1" :max="3600" style="width: 100%"></el-input-number>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- MySQL 8.0 Options -->
+                        <el-divider content-position="left"><i class="fas fa-star"></i> MySQL 8.0 特性</el-divider>
+                        <el-row :gutter="20">
+                            <el-col :span="8">
+                                <el-form-item label="启用8.0特性">
+                                    <el-switch v-model="parseForm.mysql8_features"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="JSON部分更新">
+                                    <el-switch v-model="parseForm.parse_json_partial_update"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="8">
+                                <el-form-item label="追踪隐形列">
+                                    <el-switch v-model="parseForm.track_invisible_columns"></el-switch>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <!-- Action -->
+                        <el-divider></el-divider>
+                        <div style="text-align: center;">
+                            <el-button type="primary" size="large" @click="startParse" :loading="parseLoading">
+                                <i class="fas fa-play"></i> 开始解析
+                            </el-button>
+                            <el-button size="large" @click="resetParseForm">
+                                <i class="fas fa-redo"></i> 重置
+                            </el-button>
+                        </div>
+                    </el-form>
+                </el-card>
+
+                <!-- Parse Progress -->
+                <el-card shadow="hover" style="margin-top: 20px;" v-if="currentTaskId">
+                    <template #header>
+                        <span><i class="fas fa-spinner"></i> 解析进度 - 任务: {{ currentTaskId }}</span>
+                    </template>
+                    <el-progress :percentage="Math.round(taskProgress.progress)" :status="taskProgress.status === 'failed' ? 'exception' : (taskProgress.status === 'completed' ? 'success' : '')" :text-inside="true" :stroke-width="24"></el-progress>
+                    <el-descriptions :column="3" border size="small" style="margin-top: 15px;">
+                        <el-descriptions-item label="状态">{{ statusText(taskProgress.status) }}</el-descriptions-item>
+                        <el-descriptions-item label="当前文件">{{ taskProgress.current_file || '-' }}</el-descriptions-item>
+                        <el-descriptions-item label="当前位置">{{ taskProgress.current_pos || '-' }}</el-descriptions-item>
+                        <el-descriptions-item label="已处理事件">{{ taskProgress.events_processed }}</el-descriptions-item>
+                        <el-descriptions-item label="已生成SQL">{{ taskProgress.sql_generated }}</el-descriptions-item>
+                        <el-descriptions-item label="错误信息">{{ taskProgress.error || '-' }}</el-descriptions-item>
+                    </el-descriptions>
+                    <div style="margin-top: 15px; text-align: center;" v-if="taskProgress.status === 'completed'">
+                        <el-button type="success" @click="currentPage = 'results'"><i class="fas fa-list"></i> 查看结果</el-button>
+                        <el-button type="primary" @click="currentPage = 'stats'"><i class="fas fa-chart-bar"></i> 查看统计</el-button>
+                    </div>
+                </el-card>
+            </div>
+
+            <!-- Results Page -->
+            <div v-show="currentPage === 'results'" class="page-container">
+                <el-card shadow="hover">
+                    <template #header>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span><i class="fas fa-list"></i> 解析结果</span>
+                            <div>
+                                <el-button size="small" type="success" @click="exportSQL('original')"><i class="fas fa-download"></i> 导出原始SQL</el-button>
+                                <el-button size="small" type="warning" @click="exportSQL('rollback')"><i class="fas fa-download"></i> 导出回滚SQL</el-button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Filters -->
+                    <el-form :inline="true" :model="resultFilter" size="small">
+                        <el-form-item label="数据库">
+                            <el-select v-model="resultFilter.database" clearable placeholder="全部" @change="loadResults">
+                                <el-option v-for="db in databaseList" :key="db" :label="db" :value="db"></el-option>
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="表">
+                            <el-select v-model="resultFilter.table" clearable placeholder="全部" @change="loadResults">
+                                <el-option v-for="t in tableList" :key="t" :label="t" :value="t"></el-option>
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="SQL类型">
+                            <el-select v-model="resultFilter.sql_type" clearable placeholder="全部" @change="loadResults">
+                                <el-option label="INSERT" value="INSERT"></el-option>
+                                <el-option label="UPDATE" value="UPDATE"></el-option>
+                                <el-option label="DELETE" value="DELETE"></el-option>
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="搜索">
+                            <el-input v-model="resultFilter.search" clearable placeholder="搜索SQL内容" @change="loadResults"></el-input>
+                        </el-form-item>
+                        <el-form-item>
+                            <el-checkbox v-model="resultFilter.mysql8_only" @change="loadResults">仅MySQL 8.0特性</el-checkbox>
+                        </el-form-item>
+                    </el-form>
+
+                    <!-- Results Table -->
+                    <el-table :data="resultData.events" stripe border style="width: 100%" v-loading="resultLoading"
+                              @row-click="showEventDetail" row-key="id">
+                        <el-table-column prop="id" label="#" width="60"></el-table-column>
+                        <el-table-column prop="timestamp" label="时间" width="160"></el-table-column>
+                        <el-table-column prop="database" label="数据库" width="100"></el-table-column>
+                        <el-table-column prop="table" label="表" width="120"></el-table-column>
+                        <el-table-column prop="sql_type" label="类型" width="80">
+                            <template #default="scope">
+                                <el-tag :type="sqlTypeTagType(scope.row.sql_type)" size="small">{{ scope.row.sql_type }}</el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="SQL语句" min-width="400">
+                            <template #default="scope">
+                                <code class="sql-preview">{{ (scope.row.original_sql || scope.row.rollback_sql || '').substring(0, 100) }}{{ (scope.row.original_sql || scope.row.rollback_sql || '').length > 100 ? '...' : '' }}</code>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="8.0" width="60">
+                            <template #default="scope">
+                                <el-tag v-if="scope.row.is_mysql8_feature" type="warning" size="small">8.0</el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="binlog_file" label="Binlog文件" width="140"></el-table-column>
+                        <el-table-column label="操作" width="80">
+                            <template #default="scope">
+                                <el-button size="small" @click.stop="showEventDetail(scope.row)">详情</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+
+                    <!-- Pagination -->
+                    <div style="margin-top: 15px; text-align: center;">
+                        <el-pagination
+                            @current-change="handlePageChange"
+                            :current-page="resultData.page"
+                            :page-size="resultData.page_size"
+                            :total="resultData.total"
+                            layout="total, prev, pager, next, jumper"
+                            :total="resultData.total">
+                        </el-pagination>
+                    </div>
+                </el-card>
+            </div>
+
+            <!-- Statistics Page -->
+            <div v-show="currentPage === 'stats'" class="page-container">
+                <el-row :gutter="20">
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-blue"><i class="fas fa-plus"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ statsData.insert_count || 0 }}</div>
+                                <div class="stat-label">INSERT</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-orange"><i class="fas fa-pen"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ statsData.update_count || 0 }}</div>
+                                <div class="stat-label">UPDATE</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-red"><i class="fas fa-minus"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ statsData.delete_count || 0 }}</div>
+                                <div class="stat-label">DELETE</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="6">
+                        <el-card shadow="hover" class="stat-card">
+                            <div class="stat-icon stat-icon-green"><i class="fas fa-layer-group"></i></div>
+                            <div class="stat-info">
+                                <div class="stat-value">{{ statsData.total_transactions || 0 }}</div>
+                                <div class="stat-label">事务总数</div>
+                            </div>
+                        </el-card>
+                    </el-col>
+                </el-row>
+
+                <el-row :gutter="20" style="margin-top: 20px;">
+                    <el-col :span="12">
+                        <el-card shadow="hover">
+                            <template #header><span><i class="fas fa-chart-pie"></i> DML 操作分布</span></template>
+                            <div ref="dmlChart" style="height: 300px;"></div>
+                        </el-card>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-card shadow="hover">
+                            <template #header><span><i class="fas fa-chart-bar"></i> 表 DML 统计 TOP 15</span></template>
+                            <div ref="tableChart" style="height: 300px;"></div>
+                        </el-card>
+                    </el-col>
+                </el-row>
+
+                <el-card shadow="hover" style="margin-top: 20px;">
+                    <template #header><span><i class="fas fa-table"></i> DML 统计明细</span></template>
+                    <el-table :data="statsData.dml_stats || []" stripe border max-height="400">
+                        <el-table-column type="index" label="#" width="50"></el-table-column>
+                        <el-table-column prop="database" label="数据库" width="150"></el-table-column>
+                        <el-table-column prop="table" label="表" width="200"></el-table-column>
+                        <el-table-column prop="insert_count" label="INSERT" width="100">
+                            <template #default="scope"><span style="color: #409EFF; font-weight: bold;">{{ scope.row.insert_count }}</span></template>
+                        </el-table-column>
+                        <el-table-column prop="update_count" label="UPDATE" width="100">
+                            <template #default="scope"><span style="color: #E6A23C; font-weight: bold;">{{ scope.row.update_count }}</span></template>
+                        </el-table-column>
+                        <el-table-column prop="delete_count" label="DELETE" width="100">
+                            <template #default="scope"><span style="color: #F56C6C; font-weight: bold;">{{ scope.row.delete_count }}</span></template>
+                        </el-table-column>
+                        <el-table-column prop="total" label="总计" width="100">
+                            <template #default="scope"><span style="font-weight: bold;">{{ scope.row.total }}</span></template>
+                        </el-table-column>
+                    </el-table>
+                </el-card>
+
+                <!-- Big Transactions -->
+                <el-card shadow="hover" style="margin-top: 20px;" v-if="statsData.big_transactions && statsData.big_transactions.length > 0">
+                    <template #header>
+                        <span><i class="fas fa-exclamation-triangle"></i> 大事务分析 (>= {{ parseForm.big_trx_row_limit }} 行)</span>
+                    </template>
+                    <el-table :data="statsData.big_transactions" stripe border>
+                        <el-table-column type="expand">
+                            <template #default="scope">
+                                <div style="padding: 10px;">
+                                    <strong>SQL样本:</strong>
+                                    <div v-for="(sql, i) in scope.row.sql_samples" :key="i" style="margin-top: 5px;">
+                                        <code class="sql-block">{{ sql }}</code>
+                                    </div>
+                                </div>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="gtid" label="GTID" width="300"></el-table-column>
+                        <el-table-column prop="start_time" label="开始时间" width="160"></el-table-column>
+                        <el-table-column prop="end_time" label="结束时间" width="160"></el-table-column>
+                        <el-table-column prop="duration_seconds" label="耗时(秒)" width="100"></el-table-column>
+                        <el-table-column prop="row_count" label="行数" width="80">
+                            <template #default="scope"><span style="color: #F56C6C; font-weight: bold;">{{ scope.row.row_count }}</span></template>
+                        </el-table-column>
+                        <el-table-column prop="sql_count" label="SQL数" width="80"></el-table-column>
+                        <el-table-column label="涉及表" min-width="200">
+                            <template #default="scope">
+                                <el-tag v-for="t in scope.row.tables" :key="t" size="small" style="margin: 2px;">{{ t }}</el-tag>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </el-card>
+
+                <!-- Long Transactions -->
+                <el-card shadow="hover" style="margin-top: 20px;" v-if="statsData.long_transactions && statsData.long_transactions.length > 0">
+                    <template #header>
+                        <span><i class="fas fa-hourglass-half"></i> 长事务分析 (>= {{ parseForm.long_trx_seconds }} 秒)</span>
+                    </template>
+                    <el-table :data="statsData.long_transactions" stripe border>
+                        <el-table-column prop="gtid" label="GTID" width="300"></el-table-column>
+                        <el-table-column prop="start_time" label="开始时间" width="160"></el-table-column>
+                        <el-table-column prop="end_time" label="结束时间" width="160"></el-table-column>
+                        <el-table-column prop="duration_seconds" label="耗时(秒)" width="100">
+                            <template #default="scope"><span style="color: #F56C6C; font-weight: bold;">{{ scope.row.duration_seconds }}</span></template>
+                        </el-table-column>
+                        <el-table-column prop="row_count" label="行数" width="80"></el-table-column>
+                        <el-table-column prop="sql_count" label="SQL数" width="80"></el-table-column>
+                    </el-table>
+                </el-card>
+            </div>
+
+            <!-- MySQL 8.0 Features Page -->
+            <div v-show="currentPage === 'mysql8'" class="page-container">
+                <el-card shadow="hover">
+                    <template #header>
+                        <span><i class="fas fa-star"></i> MySQL 8.0 特性支持</span>
+                    </template>
+                    <el-alert
+                        title="BinlogViz 全面支持 MySQL 8.0 的 binlog 解析"
+                        type="success"
+                        :closable="false"
+                        show-icon
+                        style="margin-bottom: 20px;">
+                    </el-alert>
+                    <el-row :gutter="15">
+                        <el-col :span="8" v-for="feature in mysql8Features" :key="feature.feature">
+                            <el-card shadow="hover" style="margin-bottom: 15px;">
+                                <template #header>
+                                    <span><i class="fas fa-check-circle" style="color: #67C23A;"></i> {{ feature.feature }}</span>
+                                </template>
+                                <p style="font-size: 13px; color: #606266;">{{ feature.description }}</p>
+                                <el-divider></el-divider>
+                                <p style="font-size: 12px;"><strong>Binlog影响:</strong> {{ feature.binlog_impact }}</p>
+                                <p style="font-size: 12px; color: #909399;"><strong>配置:</strong> <code>{{ feature.config_param }}</code></p>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+                </el-card>
+
+                <el-card shadow="hover" style="margin-top: 20px;">
+                    <template #header><span><i class="fas fa-cog"></i> 推荐的 MySQL 8.0 Binlog 配置</span></template>
+                    <el-table :data="mysql8Config" stripe border>
+                        <el-table-column prop="parameter" label="参数" width="250"></el-table-column>
+                        <el-table-column prop="recommended_value" label="推荐值" width="200">
+                            <template #default="scope"><code style="color: #409EFF;">{{ scope.row.recommended_value }}</code></template>
+                        </el-table-column>
+                        <el-table-column prop="reason" label="原因"></el-table-column>
+                    </el-table>
+                </el-card>
+            </div>
+        </el-main>
+    </el-container>
+
+    <!-- Event Detail Dialog -->
+    <el-dialog v-model="detailDialogVisible" title="事件详情" width="80%" top="5vh">
+        <div v-if="selectedEvent">
+            <el-descriptions :column="2" border>
+                <el-descriptions-item label="ID">{{ selectedEvent.id }}</el-descriptions-item>
+                <el-descriptions-item label="时间">{{ selectedEvent.timestamp }}</el-descriptions-item>
+                <el-descriptions-item label="数据库">{{ selectedEvent.database }}</el-descriptions-item>
+                <el-descriptions-item label="表">{{ selectedEvent.table }}</el-descriptions-item>
+                <el-descriptions-item label="SQL类型">
+                    <el-tag :type="sqlTypeTagType(selectedEvent.sql_type)">{{ selectedEvent.sql_type }}</el-tag>
+                </el-descriptions-item>
+                <el-descriptions-item label="Binlog文件">{{ selectedEvent.binlog_file }}</el-descriptions-item>
+                <el-descriptions-item label="起始位置">{{ selectedEvent.start_pos }}</el-descriptions-item>
+                <el-descriptions-item label="结束位置">{{ selectedEvent.stop_pos }}</el-descriptions-item>
+                <el-descriptions-item label="GTID">{{ selectedEvent.gtid || '-' }}</el-descriptions-item>
+                <el-descriptions-item label="MySQL 8.0特性">
+                    <el-tag v-if="selectedEvent.is_mysql8_feature" type="warning">{{ selectedEvent.mysql8_feature_info || '是' }}</el-tag>
+                    <span v-else>-</span>
+                </el-descriptions-item>
+            </el-descriptions>
+
+            <el-tabs style="margin-top: 15px;">
+                <el-tab-pane label="原始SQL">
+                    <pre class="sql-detail-block">{{ selectedEvent.original_sql || '(无)' }}</pre>
+                </el-tab-pane>
+                <el-tab-pane label="回滚SQL">
+                    <pre class="sql-detail-block">{{ selectedEvent.rollback_sql || '(无)' }}</pre>
+                </el-tab-pane>
+                <el-tab-pane label="行数据 (变更后)" v-if="selectedEvent.row_data">
+                    <pre class="json-block">{{ JSON.stringify(selectedEvent.row_data, null, 2) }}</pre>
+                </el-tab-pane>
+                <el-tab-pane label="行数据 (变更前)" v-if="selectedEvent.row_data_before">
+                    <pre class="json-block">{{ JSON.stringify(selectedEvent.row_data_before, null, 2) }}</pre>
+                </el-tab-pane>
+                <el-tab-pane label="字段差异" v-if="selectedEvent.columns_changed && selectedEvent.columns_changed.length > 0">
+                    <div>
+                        <el-tag v-for="col in selectedEvent.columns_changed" :key="col" type="warning" style="margin: 3px;">{{ col }}</el-tag>
+                    </div>
+                    <div v-if="selectedEvent.row_data_before && selectedEvent.row_data" style="margin-top: 15px;">
+                        <el-table :data="selectedEvent.columns_changed.map(col => ({column: col, before: selectedEvent.row_data_before[col], after: selectedEvent.row_data[col]}))" stripe border>
+                            <el-table-column prop="column" label="字段" width="150"></el-table-column>
+                            <el-table-column prop="before" label="变更前">
+                                <template #default="scope"><code>{{ scope.row.before }}</code></template>
+                            </el-table-column>
+                            <el-table-column prop="after" label="变更后">
+                                <template #default="scope"><code>{{ scope.row.after }}</code></template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                </el-tab-pane>
+            </el-tabs>
+        </div>
+    </el-dialog>
+</div>
+
+<!-- Vue 3 & Element Plus -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.31/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<!-- ECharts -->
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<!-- App -->
+<script src="/static/js/app.js"></script>
+</body>
+</html>

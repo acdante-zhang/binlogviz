@@ -1,0 +1,306 @@
+/* BinlogViz - Custom Styles */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background-color: #f0f2f5;
+    color: #303133;
+}
+
+.app-container {
+    min-height: 100vh;
+}
+
+/* Header */
+.app-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 24px;
+    height: 60px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.header-icon {
+    font-size: 24px;
+}
+
+.app-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.version-tag {
+    margin-left: 5px;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+}
+
+.header-right .el-button {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: white;
+}
+
+.header-right .el-button:hover {
+    background: rgba(255, 255, 255, 0.25);
+    border-color: rgba(255, 255, 255, 0.5);
+}
+
+.header-right .el-button.is-active,
+.header-right .el-button--primary {
+    background: rgba(255, 255, 255, 0.95);
+    color: #667eea;
+    border-color: white;
+}
+
+/* Main content */
+.app-main {
+    padding: 20px;
+    max-width: 1600px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.page-container {
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Stat Cards */
+.stat-card {
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15) !important;
+}
+
+.stat-card .el-card__body {
+    display: flex;
+    align-items: center;
+    padding: 20px;
+}
+
+.stat-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    color: white;
+    margin-right: 15px;
+    flex-shrink: 0;
+}
+
+.stat-icon-blue { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+.stat-icon-green { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+.stat-icon-orange { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+.stat-icon-red { background: linear-gradient(135deg, #ff6a00 0%, #ee0979 100%); }
+
+.stat-info {
+    flex-grow: 1;
+}
+
+.stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #303133;
+    line-height: 1.2;
+}
+
+.stat-label {
+    font-size: 13px;
+    color: #909399;
+    margin-top: 4px;
+}
+
+/* SQL Display */
+.sql-preview {
+    font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+    font-size: 12px;
+    color: #606266;
+    background: #f5f7fa;
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sql-block {
+    font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+    font-size: 12px;
+    color: #303133;
+    background: #f0f2f5;
+    padding: 8px 12px;
+    border-radius: 4px;
+    display: block;
+    margin: 4px 0;
+    border-left: 3px solid #667eea;
+}
+
+.sql-detail-block {
+    font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+    font-size: 13px;
+    color: #303133;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    padding: 16px;
+    border-radius: 8px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.6;
+}
+
+.json-block {
+    font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+    font-size: 13px;
+    background: #f5f7fa;
+    padding: 16px;
+    border-radius: 8px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    border: 1px solid #e4e7ed;
+}
+
+/* Upload */
+.el-upload-dragger {
+    width: 100%;
+}
+
+.el-upload__tip {
+    color: #909399;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+/* Table */
+.el-table {
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.el-table th {
+    background-color: #f5f7fa !important;
+    color: #303133;
+    font-weight: 600;
+}
+
+/* Pagination */
+.el-pagination {
+    margin-top: 15px;
+    justify-content: center;
+}
+
+/* Steps */
+.el-steps--simple {
+    border-radius: 8px;
+    padding: 13px 20px;
+}
+
+/* Card */
+.el-card {
+    border-radius: 10px;
+    border: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.el-card__header {
+    font-weight: 600;
+    color: #303133;
+    border-bottom: 1px solid #ebeef5;
+}
+
+/* Tags */
+.el-tag--small {
+    border-radius: 4px;
+}
+
+/* Dialog */
+.el-dialog {
+    border-radius: 12px;
+}
+
+.el-dialog__header {
+    border-bottom: 1px solid #ebeef5;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .app-header {
+        flex-direction: column;
+        height: auto;
+        padding: 10px;
+    }
+
+    .header-left {
+        margin-bottom: 10px;
+    }
+
+    .header-right .el-button-group {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    .app-main {
+        padding: 10px;
+    }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* Loading */
+.el-loading-mask {
+    border-radius: 8px;
+}

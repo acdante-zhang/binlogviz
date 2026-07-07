@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  binlogviz:
+    build: .
+    container_name: binlogviz
+    ports:
+      - "8000:8000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DEBUG=false
+      - MAX_CONCURRENT_TASKS=4
+      - TASK_TIMEOUT=3600
+      - DEFAULT_THREADS=8
+      - DEFAULT_BIG_TRX_LIMIT=500
+      - DEFAULT_LONG_TRX_SECONDS=300
+    volumes:
+      - binlogviz-uploads:/app/uploads
+      - binlogviz-outputs:/app/outputs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  binlogviz-uploads:
+  binlogviz-outputs:
